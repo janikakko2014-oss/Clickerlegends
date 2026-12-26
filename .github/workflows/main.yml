@@ -1,5 +1,5 @@
 
-name: Clicker Legends Android APK
+name: Build Clicker Legends APK
 
 on:
   workflow_dispatch:
@@ -30,55 +30,37 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager "platform-tools"
+          sdkmanager "platforms;android-35"
+          sdkmanager "build-tools;35.0.0"
 
-      - name: Extract project ZIP
+      - name: Extract Android project
         run: |
-          mkdir -p extracted
-          unzip -q ClickerLegends_AndroidStudio.zip -d extracted
+          mkdir -p project
+          unzip -o ClickerLegends_AndroidStudio.zip -d project
+          PROJECT_DIR=$(find project -name settings.gradle.kts -o -name settings.gradle | head -n 1 | xargs dirname)
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          test -n "$PROJECT_DIR"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Find Android project
-        id: project
-        run: |
-          PROJECT_FILE=$(find extracted -type f \
-            \( -name settings.gradle.kts -o -name settings.gradle \) \
-            -print -quit)
-
-          if [ -z "$PROJECT_FILE" ]; then
-            echo "ERROR: Android project settings file not found"
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$PROJECT_FILE")
-          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-
       - name: Build debug APK
-        working-directory: ${{ steps.project.outputs.dir }}
-        run: gradle --no-daemon --stacktrace assembleDebug
-
-      - name: Prepare APK
-        if: success()
+        working-directory: .
         run: |
-          APK=$(find "${{ steps.project.outputs.dir }}" \
-            -type f -path '*/build/outputs/apk/debug/*.apk' \
-            -print -quit)
-
-          if [ -z "$APK" ]; then
-            echo "ERROR: APK was not generated"
-            exit 1
+          cd "$PROJECT_DIR"
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
           fi
-
-          mkdir -p dist
-          cp "$APK" dist/ClickerLegends.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ClickerLegends-APK
-          path: dist/ClickerLegends.apk
+          name: Clicker-Legends-APK
+          path: project/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
